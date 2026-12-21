@@ -111,7 +111,11 @@ async function attempt(path, opts, isGet) {
       throw new Error("Session expirée — reconnectez-vous.");
     }
     let msg = `Erreur ${res.status}`;
-    try { msg = (await res.json()).detail || msg; } catch {}
+    try {
+      const d = (await res.json()).detail;
+      // validation errors arrive as a list of {msg}; show them as a sentence
+      msg = (Array.isArray(d) ? d.map((x) => x.msg).join(" ") : d) || msg;
+    } catch {}
     throw new Error(msg);
   }
   const data = res.status === 204 ? null : await res.json();
@@ -128,6 +132,8 @@ export const api = {
   login: (username, password) => req(`/api/login`, { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => req(`/api/logout`, { method: "POST" }),
   calendar: (y, m) => req(`/api/calendar/${y}/${m}`),
+  // the Calendrier's figures over any period (dates as YYYY-MM-DD)
+  calendarPeriod: (start, end) => req(`/api/calendar/period?start=${start}&end=${end}`, { nocache: true }),
   buses: () => req(`/api/buses`),
   // vehicles + the facts the Paramètres > Véhicules filter works on (activity span,
   // years, counts, regions visited, holes in the region history)

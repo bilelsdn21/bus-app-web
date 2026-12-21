@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { api, downloadBlob } from "../api.js";
 import { DOT, fmtTND } from "../colors.js";
 import ExcursionEditor from "./ExcursionEditor.jsx";
+import PeriodSummary from "./PeriodSummary.jsx";
 import { useAutoRefresh } from "../useAutoRefresh.js";
 
 // French weekday abbreviations, indexed by JS getDay() (0=Sunday … 6=Saturday)
@@ -20,6 +21,7 @@ export default function CalendarView({ year, month, setYear, setMonth, readOnly 
   const [error, setError] = useState("");
   const [dests, setDests] = useState(() => api.peek.destinations() || []);
   const [editor, setEditor] = useState(null); // {bus, iso}
+  const [showPeriod, setShowPeriod] = useState(false); // results over a period of the user's choice
   // phones get one card per vehicle (easy to read/tap); desktop keeps the wide table
   const [view, setViewState] = useState(() => {
     try {
@@ -128,11 +130,17 @@ export default function CalendarView({ year, month, setYear, setMonth, readOnly 
               className={`rounded-md px-3 py-2 transition ${view === k ? "bg-[#1a3a5c] text-white shadow" : "text-slate-500 hover:text-slate-800"}`}>{label}</button>
           ))}
         </div>
+        <button onClick={() => setShowPeriod((v) => !v)} aria-pressed={showPeriod}
+          className={`h-10 rounded-lg px-3 text-sm font-semibold shadow ${showPeriod ? "bg-amber-500 text-[#13294a]" : "bg-white text-[#1a3a5c] ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+          📆 Période
+        </button>
         <button onClick={exportExcel} disabled={exporting || !data}
           className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow hover:bg-emerald-700 disabled:opacity-50">
           {exporting ? "Export…" : "⬇️ Exporter Excel"}
         </button>
       </div>
+
+      {showPeriod && <PeriodSummary year={year} month={month} onClose={() => setShowPeriod(false)} />}
 
       <div className="flex flex-wrap gap-3 text-xs text-slate-600">
         {Object.entries(DOT).map(([k, v]) => (
