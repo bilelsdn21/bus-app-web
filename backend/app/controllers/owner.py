@@ -22,6 +22,7 @@ from ..core import ledger
 from ..core.database import engine, get_db
 from ..core.security import USERS, require_owner
 from ..services import integrity
+from ..services.contracts import find_overlaps
 
 router = APIRouter(dependencies=[Depends(require_owner)])
 
@@ -146,6 +147,7 @@ def overview(db: Session = Depends(get_db)):
         if m:
             ips.add(m.group(1))
 
+    _ov = find_overlaps(db)
     t0 = time.time()
     try:
         with engine.connect() as c:
@@ -186,6 +188,7 @@ def overview(db: Session = Depends(get_db)):
             "recent": [{"at": _iso(r.created_at), "user": r.username, "event": r.method, "detail": r.detail}
                        for r in sec_rows],
         },
+        "data_quality": {"overlap_groups": len(_ov), "identical_groups": sum(1 for g in _ov if g["identical"])},
         "users": [{"username": u, "role": i.get("role", ""), "push_devices": subs.get(u, 0)} for u, i in USERS.items()],
         "tables": counts,
         "server": {

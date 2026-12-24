@@ -149,6 +149,9 @@ export const api = {
   updateExcursion: (id, p) => req(`/api/excursions/${id}`, { method: "PUT", body: JSON.stringify(p) }),
   deleteExcursion: (id) => req(`/api/excursions/${id}`, { method: "DELETE" }),
 
+  // vehicles whose contracts overlap (usually an accidental copy) and the one-click cleanup of exact copies
+  contractOverlaps: () => req(`/api/contracts/overlaps`, { nocache: true }),
+  dedupeContracts: () => req(`/api/contracts/dedupe`, { method: "POST", nocache: true }),
   contracts: (busId) => req(`/api/contracts?bus_id=${busId}`),
   createContract: (p) => req(`/api/contracts`, { method: "POST", body: JSON.stringify(p) }),
   updateContract: (id, p) => req(`/api/contracts/${id}`, { method: "PUT", body: JSON.stringify(p) }),

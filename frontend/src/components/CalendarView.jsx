@@ -155,6 +155,17 @@ export default function CalendarView({ year, month, setYear, setMonth, readOnly 
       </div>
 
       {error && <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{error}</div>}
+      {data?.warnings?.length > 0 && (
+        <div className="space-y-1.5 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-900 ring-1 ring-amber-300">
+          <div className="text-sm font-bold">⚠️ Données à corriger ce mois-ci</div>
+          {data.warnings.map((w, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-x-2">
+              <span>{w.message}</span>
+              {!readOnly && <button onClick={() => onOpenContract?.(w.bus_id)} className="font-bold text-sky-700 underline">Ouvrir les contrats</button>}
+            </div>
+          ))}
+        </div>
+      )}
       {loading && <CalendarSkeleton />}
 
       {data && !loading && data.buses.length === 0 && (

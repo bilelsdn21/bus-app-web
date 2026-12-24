@@ -15,6 +15,9 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
   const [form, setForm] = useState(null); // contract being added/edited
   const [assign, setAssign] = useState(null); // contract whose region window is being changed
   const [okMsg, setOkMsg] = useState("");
+  const [overlaps, setOverlaps] = useState(null); // contracts that overlap / exact copies
+  const [saving, setSaving] = useState(false);     // blocks a double click from creating the contract twice
+  const [cleaning, setCleaning] = useState(false);
   const [fuelYear, setFuelYear] = useState(() => new Date().getFullYear()); // fuel grid: any year
   const [exporting, setExporting] = useState(false);
 
@@ -33,7 +36,11 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
     }).catch((e) => setErr(e.message));
   }, []);
 
+  const loadOverlaps = () => api.contractOverlaps().then(setOverlaps).catch(() => {});
+  useEffect(() => { loadOverlaps(); }, []);
+
   const reload = () => {
+    loadOverlaps();
     if (!busId) return;
     Promise.all([api.contracts(busId), api.fuel(busId)])
       .then(([c, f]) => { setContracts(c); setFuel(f); })
@@ -43,18 +50,37 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
   useAutoRefresh(reload);   // refetch when the app regains focus / reconnects (mobile)
 
   const saveContract = async () => {
-    setErr("");
+    if (saving) return;                       // a second click while the first is in flight is ignored
+    setErr(""); setSaving(true);
     try {
       const payload = { ...form, bus_id: Number(busId), loyer: Number(form.loyer) || 0 };
       if (form.id) await api.updateContract(form.id, payload);
       else await api.createContract(payload);
       setForm(null); reload();
     } catch (e) { setErr(e.message); }
+    finally { setSaving(false); }
   };
   const removeContract = async (id) => {
     if (!confirm("Supprimer ce contrat ?")) return;
-    await api.deleteContract(id); reload();
+    setErr("");
+    try { await api.deleteContract(id); reload(); }
+    catch (e) { setErr("Suppression impossible : " + e.message); }      // never fail silently
   };
+  const cleanCopies = async () => {
+    if (!confirm(`Supprimer ${copiesCount} contrat(s) en double ? Pour chaque groupe, le plus ancien est conservé. Les contrats seulement chevauchants ne sont pas touchés.`)) return;
+    setCleaning(true); setErr("");
+    try {
+      const r = await api.dedupeContracts();
+      setOkMsg(`${r.removed} contrat(s) en double supprimé(s). Les chiffres sont à jour.`);
+      setTimeout(() => setOkMsg(""), 7000);
+      reload();
+    } catch (e) { setErr("Nettoyage impossible : " + e.message); }
+    finally { setCleaning(false); }
+  };
+  // contracts that are exact copies of an older one (everything but the oldest of each identical group)
+  const copyIds = useMemo(() => new Set((overlaps?.groups || []).filter((g) => g.identical)
+    .flatMap((g) => g.contracts.slice(1).map((c) => c.id))), [overlaps]);
+  const copiesCount = copyIds.size;
   const saveFuel = async (year, month, field, value) => {
     setErr("");
     try {
@@ -110,6 +136,35 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
       {err && <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{err}</div>}
       {okMsg && <div className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{okMsg}</div>}
 
+      {overlaps?.groups?.length > 0 && (
+        <div className="space-y-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-300">
+          <div className="font-bold">⚠️ Contrats en double ou qui se chevauchent</div>
+          <p className="text-xs">
+            Un véhicule n'a qu'un contrat à la fois. Les copies exactes ne sont comptées qu'une fois dans les chiffres, mais il faut les supprimer :
+            elles font apparaître le véhicule plusieurs fois sur le calendrier.
+          </p>
+          <ul className="space-y-1 text-xs">
+            {overlaps.groups.slice(0, 15).map((g, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-2">
+                <b>{g.bus_name}</b>
+                <span>{g.from.slice(8, 10)}/{g.from.slice(5, 7)}/{g.from.slice(0, 4)} → {g.to.slice(8, 10)}/{g.to.slice(5, 7)}/{g.to.slice(0, 4)}</span>
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${g.identical ? "bg-amber-200 text-amber-800" : "bg-rose-100 text-rose-700"}`}>
+                  {g.contracts.length} contrats {g.identical ? "identiques" : "différents : à corriger à la main"}
+                </span>
+                <button onClick={() => setBusId(String(g.bus_id))} className="font-bold text-sky-700 underline">Voir</button>
+              </li>
+            ))}
+            {overlaps.groups.length > 15 && <li className="text-amber-700">… et {overlaps.groups.length - 15} autre(s).</li>}
+          </ul>
+          {!readOnly && copiesCount > 0 && (
+            <button onClick={cleanCopies} disabled={cleaning}
+              className="h-11 rounded-xl bg-amber-500 px-4 text-sm font-bold text-[#13294a] shadow active:scale-95 disabled:opacity-50">
+              {cleaning ? "Nettoyage…" : `🧹 Supprimer les ${copiesCount} copie${copiesCount > 1 ? "s" : ""} exacte${copiesCount > 1 ? "s" : ""}`}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* contract result cards */}
       <div className="grid gap-4 lg:grid-cols-2">
         {contracts.map((c) => (
@@ -120,6 +175,7 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
                 <div className="text-xs text-slate-400">{c.start_date} → {c.end_date} · {c.days} jours</div>
               </div>
               <div className="flex gap-2">
+                {copyIds.has(c.contract_id) && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700" title="Copie exacte d'un contrat plus ancien : à supprimer">Doublon</span>}
                 {c.is_estimated && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700">Estimé</span>}
                 {!readOnly && <button onClick={() => setAssign(c)} className="-m-1 p-2 text-lg text-slate-400 hover:text-amber-600" title="Changer la région sur ce contrat" aria-label="Changer la région">🗺️</button>}
                 {!readOnly && <button onClick={() => setForm({ id: c.contract_id, start_date: c.start_date, end_date: c.end_date, loyer: c.loyer, label: c.label })} className="-m-1 p-2 text-lg text-slate-400 hover:text-sky-600" title="Modifier">✎</button>}
@@ -217,7 +273,7 @@ export default function ContractsView({ readOnly = false, initialBusId = null })
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setForm(null)} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100">Annuler</button>
-              <button onClick={saveContract} disabled={!form.start_date || !form.end_date} className="rounded-xl bg-[#1a3a5c] px-4 py-2 text-sm font-bold text-white hover:bg-[#234d77] disabled:opacity-50">Enregistrer</button>
+              <button onClick={saveContract} disabled={!form.start_date || !form.end_date || saving} className="rounded-xl bg-[#1a3a5c] px-4 py-2 text-sm font-bold text-white hover:bg-[#234d77] disabled:opacity-50">Enregistrer</button>
             </div>
           </div>
         </div>

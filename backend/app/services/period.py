@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from . import calc
+from .contracts import distinct_contracts
 from .lookups import norm_region, region_periods_by_bus, region_segments
 
 MAX_DAYS = 1830                      # five years: far more than any realistic question
@@ -87,8 +88,8 @@ def _rentals(db: Session, start: date, end: date) -> dict:
 def build_period(db: Session, start: date, end: date) -> dict:
     days = validate(start, end)
 
-    contracts = (db.query(models.Contract)
-                 .filter(models.Contract.start_date <= end, models.Contract.end_date >= start).all())
+    contracts = distinct_contracts(db.query(models.Contract)
+                                   .filter(models.Contract.start_date <= end, models.Contract.end_date >= start).all())
     bus_ids = sorted({c.bus_id for c in contracts})
     buses = {}
     trips: dict = defaultdict(list)          # bus_id -> [(date, total)]

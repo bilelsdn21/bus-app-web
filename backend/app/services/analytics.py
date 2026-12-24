@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from . import calc
-from .contracts import compute_contract_result, preload
+from .contracts import compute_contract_result, preload, distinct_contracts
 from .lookups import region_periods_by_bus, region_segments
 from .calendar import contract_change_parts
 
@@ -79,7 +79,7 @@ def build_analytics(db: Session, year: int, month: int) -> dict:
         books_by_bus.setdefault(b.bus_id, []).append(b)
 
     contracts_by_bus = {}
-    for c in db.query(models.Contract).all():
+    for c in distinct_contracts(db.query(models.Contract).all()):
         contracts_by_bus.setdefault(c.bus_id, []).append(c)
 
     periods_by_bus = region_periods_by_bus(db)

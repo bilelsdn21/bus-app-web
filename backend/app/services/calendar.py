@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from . import calc
 from .lookups import get_config, region_periods_by_bus, region_segments
-from .contracts import compute_contract_result, preload
+from .contracts import compute_contract_result, preload, distinct_contracts, contract_warnings
 from .rentals import rented_vehicles_summary
 
 
@@ -130,7 +130,8 @@ def build_calendar(db: Session, year: int, month: int) -> dict:
     periods_by_bus = region_periods_by_bus(db)
 
     # contracts grouped by bus, to pick the one overlapping the viewed month
-    contracts = db.query(models.Contract).all()
+    all_contracts = db.query(models.Contract).all()
+    contracts = distinct_contracts(all_contracts)        # an exact copy is never counted twice
     contracts_by_bus = {}
     for c in contracts:
         contracts_by_bus.setdefault(c.bus_id, []).append(c)
@@ -281,4 +282,5 @@ def build_calendar(db: Session, year: int, month: int) -> dict:
         "cut_morn": cfg.cut_morn, "cut_night": cfg.cut_night,
         "buses": bus_list,
         "summary": summary,
+        "warnings": contract_warnings(all_contracts, start, end, {b.id: b.name for b in buses}),
     }

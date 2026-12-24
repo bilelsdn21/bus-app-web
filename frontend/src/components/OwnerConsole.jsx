@@ -132,6 +132,8 @@ export function Overview({ ov, go }) {
         <Stat label="Rétroactives (30 j)" value={l.retroactive_30d} tone={l.retroactive_30d ? "amber" : "slate"} hint="touchent un mois passé" />
         <Stat label="Écarts non expliqués" value={i.unexplained_drift} tone={i.unexplained_drift ? "red" : "green"} hint="chiffres changés sans trace" />
         <Stat label="Connexions échouées" value={ov.security.failed_7d} tone={ov.security.failed_7d ? "amber" : "slate"} hint={`7 j · ${ov.security.logins_7d} réussies`} />
+        <Stat label="Contrats en double" value={ov.data_quality?.overlap_groups ?? 0} tone={ov.data_quality?.overlap_groups ? "red" : "green"}
+          hint={ov.data_quality?.overlap_groups ? "à nettoyer dans Contrats" : "aucun chevauchement"} />
       </div>
 
       <div className={card}>
