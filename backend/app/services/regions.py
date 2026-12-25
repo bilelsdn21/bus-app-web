@@ -55,6 +55,27 @@ def first_known_day(db: Session, bus: models.Bus, periods) -> date | None:
     return min(firsts) if firsts else None
 
 
+class NoRegionChange(ValueError):
+    """The requested move would change nothing (the vehicle is already there). Message is shown to the user."""
+
+
+def _already_there(periods, bus, region: str, moved_on: date) -> bool:
+    """True when, from `moved_on` on, the vehicle is ALREADY in `region` on every day — so a "move" would
+    only create redundant periods (and pin its earlier history for nothing).
+
+    The region only changes where a period starts or stops, so checking those boundaries (plus the
+    day itself and the far future, where the vehicle falls back to its current region) covers every day."""
+    if norm_region(bus.region) != region:
+        return False                     # its "current region" field is stale: the move still has work to do
+    probes = {moved_on, date(2100, 12, 31)}
+    for p in periods:
+        if p.effective_from > moved_on:
+            probes.add(p.effective_from)
+        if p.effective_to is not None and p.effective_to >= moved_on:
+            probes.add(p.effective_to + DAY)
+    return all(norm_region(_region_on_day(periods, d, region)) == region for d in probes)
+
+
 def record_move(db: Session, bus: models.Bus, region: str, moved_on: date, admin: str) -> models.BusRegionPeriod:
     """Record a region move: close what the vehicle was in the day BEFORE, open the new
     period from `moved_on`.
@@ -65,6 +86,10 @@ def record_move(db: Session, bus: models.Bus, region: str, moved_on: date, admin
     region = norm_region(region)
     prev_day = moved_on - timedelta(days=1)
     periods = db.query(models.BusRegionPeriod).filter(models.BusRegionPeriod.bus_id == bus.id).all()
+    if _already_there(periods, bus, region, moved_on):
+        raise NoRegionChange(
+            f"{bus.name} est déjà à {region} à partir du {moved_on.strftime('%d/%m/%Y')} : il n'y a rien à déplacer. "
+            f"Pour corriger l'historique d'une période précise, utilisez « Changer sur une période ».")
 
     # Pin down EVERY past day that no period covers, with the region the vehicle is
     # LEAVING — otherwise those days keep falling back to `bus.region`, which is about
@@ -84,6 +109,8 @@ def record_move(db: Session, bus: models.Bus, region: str, moved_on: date, admin
             else:
                 db.delete(p)                # a later period is superseded by this move
 
+    db.flush()                              # superseded periods go FIRST: one may start on `moved_on` itself,
+                                            # and (vehicle, start date) is unique
     rp = models.BusRegionPeriod(bus_id=bus.id, region=region, effective_from=moved_on, effective_to=None)
     db.add(rp)
     bus.region = region                     # the `region` field only means "where it is now"

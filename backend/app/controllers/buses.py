@@ -11,7 +11,7 @@ from ..services.audit import log_action
 from ..services.fleet import fleet_overview
 from ..services.lookups import norm_region
 from ..services.regions import (
-    record_move, assign_region_range, preview_assign, MAX_SPAN_DAYS,
+    record_move, assign_region_range, preview_assign, MAX_SPAN_DAYS, NoRegionChange,
 )
 
 # Reads require a signed-in account; writes add require_admin on top.
@@ -70,7 +70,10 @@ def update_bus(bus_id: int, body: schemas.BusCreate, db: Session = Depends(get_d
         # an exact window (from .. to): the same tool as "Changer sur une période"
         assign_region_range(db, bus, body.region, body.region_effective_from, body.region_effective_to, _admin)
     elif moving and has_history:
-        record_move(db, bus, body.region, body.region_effective_from, _admin)
+        try:
+            record_move(db, bus, body.region, body.region_effective_from, _admin)
+        except NoRegionChange as e:
+            raise HTTPException(409, str(e))
     else:
         bus.region = norm_region(body.region)
     log_action(db, _admin, "Véhicule", f"Modification : {bus.name}")
@@ -109,7 +112,10 @@ def move_region(body: schemas.RegionMoveIn, db: Session = Depends(get_db), _admi
         raise HTTPException(404, "Véhicule introuvable.")
     if not norm_region(body.region):
         raise HTTPException(422, "Région manquante.")
-    rp = record_move(db, bus, norm_region(body.region), body.moved_on, _admin)
+    try:
+        rp = record_move(db, bus, norm_region(body.region), body.moved_on, _admin)
+    except NoRegionChange as e:
+        raise HTTPException(409, str(e))
     db.commit(); db.refresh(rp)
     return rp
 
@@ -135,7 +141,10 @@ def assign_region(body: schemas.RegionAssignIn, db: Session = Depends(get_db), _
             raise HTTPException(422, "Période trop longue (10 ans maximum).")
     if body.preview:
         return preview_assign(db, bus, region, body.date_from, body.date_to)
-    assign_region_range(db, bus, region, body.date_from, body.date_to, _admin)
+    try:
+        assign_region_range(db, bus, region, body.date_from, body.date_to, _admin)
+    except NoRegionChange as e:          # an open-ended window is a move
+        raise HTTPException(409, str(e))
     db.commit()
     periods = (db.query(models.BusRegionPeriod).filter(models.BusRegionPeriod.bus_id == bus.id)
                .order_by(models.BusRegionPeriod.effective_from.desc()).all())

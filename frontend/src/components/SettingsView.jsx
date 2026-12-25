@@ -36,6 +36,7 @@ function BusesPanel({ readOnly = false }) {
   const [form, setForm] = useState(null);
   const [assignBus, setAssignBus] = useState(null); // vehicle whose region is changed over an exact period
   const [err, setErr] = useState("");
+  useEffect(() => { setErr(""); }, [!!form]);   // a dialog never opens showing an old, unrelated error
   const [exporting, setExporting] = useState(false);
   const [f, setF] = useState(BLANK_FILTERS);
   // the overview carries what the Bus row alone can't answer: when the vehicle worked,
@@ -209,7 +210,7 @@ function BusesPanel({ readOnly = false }) {
       {form && (() => {
         const moving = !!form.id && form.region !== form._region0;
         return (
-          <Modal title={`${form.id ? "Modifier" : "Nouveau"} véhicule`} onClose={() => setForm(null)} onSave={save}
+          <Modal title={`${form.id ? "Modifier" : "Nouveau"} véhicule`} error={err} onClose={() => { setForm(null); setErr(""); }} onSave={save}
                  canSave={!!form.name && (!moving || !!form.region_effective_from)}>
             <L label="Nom (avec plaque, ex. BUS X 370 TU 243)"><input className={inp} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></L>
             <div className="grid grid-cols-2 gap-3">
@@ -248,6 +249,7 @@ function DestsPanel({ readOnly = false }) {
   const [dests, setDests] = useState([]);
   const [form, setForm] = useState(null);
   const [err, setErr] = useState("");
+  useEffect(() => { setErr(""); }, [!!form]);   // a dialog never opens showing an old, unrelated error
   const [exporting, setExporting] = useState(false);
   const load = () => api.destinations().then(setDests).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
@@ -303,7 +305,7 @@ function DestsPanel({ readOnly = false }) {
         </table>
       </div>
       {form && (
-        <Modal title={`${form.id ? "Modifier" : "Nouvelle"} destination`} onClose={() => setForm(null)} onSave={save} canSave={!!form.name}>
+        <Modal title={`${form.id ? "Modifier" : "Nouvelle"} destination`} error={err} onClose={() => { setForm(null); setErr(""); }} onSave={save} canSave={!!form.name}>
           <div className="grid grid-cols-2 gap-3">
             <L label="Catégorie"><input className={inp} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></L>
             <L label="Destination"><input className={inp} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></L>
@@ -507,6 +509,7 @@ function RegionPeriodsPanel({ readOnly = false }) {
   const [assign, setAssign] = useState(false); // change the region over any date window
   const [okMsg, setOkMsg] = useState("");
   const [err, setErr] = useState("");
+  useEffect(() => { setErr(""); }, [!!form, !!move]);   // a dialog never opens showing an old, unrelated error
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -635,7 +638,7 @@ function RegionPeriodsPanel({ readOnly = false }) {
       )}
 
       {form && (
-        <Modal title={`${form.id ? "Modifier" : "Nouvelle"} période — ${bus?.name || ""}`} onClose={() => setForm(null)} onSave={save} canSave={!!form.effective_from && !!form.region}>
+        <Modal title={`${form.id ? "Modifier" : "Nouvelle"} période — ${bus?.name || ""}`} error={err} onClose={() => { setForm(null); setErr(""); }} onSave={save} canSave={!!form.effective_from && !!form.region}>
           <div className="grid grid-cols-2 gap-3">
             <L label="Du">
               <input type="date" disabled={!!form.id} className={inp + (form.id ? " bg-slate-50 text-slate-400" : "")}
@@ -649,7 +652,7 @@ function RegionPeriodsPanel({ readOnly = false }) {
       )}
 
       {move && (
-        <Modal title={`Déplacer — ${bus?.name || ""}`} onClose={() => setMove(null)} onSave={saveMove}
+        <Modal title={`Déplacer — ${bus?.name || ""}`} error={err} onClose={() => { setMove(null); setErr(""); }} onSave={saveMove}
                canSave={!!move.moved_on && !!move.region}>
           <div className="grid grid-cols-2 gap-3">
             <L label="Nouvelle région"><select className={inp} value={move.region} onChange={(e) => setMove({ ...move, region: e.target.value })}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></L>
@@ -675,12 +678,14 @@ const SubTab = ({ on, onClick, children }) => (
   <button onClick={onClick} className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${on ? "bg-white text-[#1a3a5c] shadow" : "text-slate-500"}`}>{children}</button>
 );
 
-function Modal({ title, children, onClose, onSave, canSave }) {
+function Modal({ title, children, onClose, onSave, canSave, error }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div className="safe-bottom max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-[#1a3a5c]">{title}</h3>
         {children}
+        {/* a refused save is explained HERE: the page's own banner sits behind this dialog's dark overlay */}
+        {error && <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 ring-1 ring-rose-200">{error}</div>}
         <div className="flex justify-end gap-2 pt-2">
           <button onClick={onClose} className="h-11 rounded-xl px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100">Annuler</button>
           <button onClick={onSave} disabled={!canSave} className="h-11 rounded-xl bg-[#1a3a5c] px-5 py-2 text-sm font-bold text-white hover:bg-[#234d77] disabled:opacity-50">Enregistrer</button>
